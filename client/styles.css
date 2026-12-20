@@ -52,7 +52,7 @@ button.avatar{border:0;padding:0}
 .pl{display:flex;gap:10px;align-items:center;background:var(--panel);border-radius:14px;padding:8px 10px}
 .pl .nm{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag{font-size:.75rem;padding:.2em .6em;border-radius:99px;background:var(--panel2);font-weight:700}
-.tag.ok{background:#05966955;color:#6ee7b7}.tag.host{background:#f5c51833;color:#fde68a}.tag.off{background:#be123c55;color:#fecdd3}
+.tag.bot{background:#3b82f633;color:#bfdbfe}.tag.ok{background:#05966955;color:#6ee7b7}.tag.host{background:#f5c51833;color:#fde68a}.tag.off{background:#be123c55;color:#fecdd3}
 .panel{background:var(--panel);border-radius:18px;padding:14px;display:grid;gap:10px}
 .panel h3{margin:0;font-size:1rem}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.95rem}
@@ -65,7 +65,7 @@ button.avatar{border:0;padding:0}
 
 /* ---------- table ---------- */
 .table{height:100%;display:grid;grid-template-rows:auto 1fr auto;position:relative}
-.topbar{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.topbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px}
 .topbar .sp{flex:1}
 .pill{white-space:nowrap;background:var(--panel);border-radius:99px;padding:.3em .8em;font-weight:700;font-size:.85rem}
 .timer{height:6px;background:#0005;border-radius:99px;overflow:hidden;margin:0 10px}
@@ -114,9 +114,9 @@ button.drawpile.can{animation:pulse .9s infinite alternate}
 .card .shape{position:absolute;font-size:calc(var(--cw)*.17);top:6%;right:10%;opacity:.8}
 .card.back{--c:#2b2160;background:repeating-linear-gradient(45deg,#2b2160 0 8px,#3a2c85 8px 16px)}
 .card.back .logo{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(var(--cw)*.34);color:#fff;text-shadow:0 2px 6px #000a;letter-spacing:-.05em}
-.hand .card.playable{cursor:pointer;transform:translateY(-10px);box-shadow:0 8px 18px #000a,0 0 0 3px #ffffffcc}
-.hand .card.playable:hover,.hand .card.playable:focus-visible{transform:translateY(-22px);z-index:5}
-.hand .card.dim{filter:brightness(.55) saturate(.7)}
+.hand .card{cursor:pointer;transition:transform .15s ease}
+.hand .card:focus-visible{transform:translateY(-14px);z-index:5}
+@media (hover:hover){.hand .card:hover{transform:translateY(-14px);z-index:5}} /* same lift for every card; not on touch screens, where hover would stick */
 .card.enter{animation:enter .35s cubic-bezier(.2,.9,.3,1.2)}
 .card.fly{position:fixed;z-index:80;pointer-events:none;margin:0;top:0;left:0}
 .card.topcard.new{animation:land .25s ease-out}
@@ -162,3 +162,32 @@ button.drawpile.can{animation:pulse .9s infinite alternate}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-height:520px){:root{--cwr:clamp(40px,min(14vh,12vw),80px)}.seat{padding:4px 8px}.fan{display:none}.pile .lbl{display:none}}
 @media (max-width:480px){.topbar{gap:5px;padding:8px 6px}.pill{font-size:.75rem;padding:.3em .6em}.hand{padding:14px 8px 6px}.hand .card{margin-left:calc(var(--cw)*-1*clamp(0,(var(--n) - 5)*.09,.6))}.hand .card:first-child{margin-left:0}.chat-panel{right:6px;left:6px;top:auto;bottom:calc(72px + var(--safe-b));width:auto;height:42dvh}.pending{right:-10px}}
+
+/* ---------- animations (transform/opacity only; overlays never take pointer events) ---------- */
+.screen-enter{animation:screenIn .28s ease-out both}
+.card.deal{animation:dealIn .42s cubic-bezier(.2,.9,.3,1.1) both}
+.seat.turn-new{animation:turnPop .5s ease-out both}
+.status.status-in{animation:statusIn .35s ease-out both}
+.dir.flip{animation:dirFlip .5s ease-in-out both}
+.card.topcard.new{animation:land .28s ease-out both}
+.dialog.anim-in{animation:dialogIn .4s cubic-bezier(.2,.9,.3,1.15) both}
+.dialog.win .trophy{animation:trophy 1.2s ease-in-out 2}
+.dialog.lose .trophy{animation:sway 2.4s ease-in-out 1}
+.dialog.won{box-shadow:0 20px 60px #000a,0 0 40px #f5c51855}
+.card.fly,.confetti,.confetti i{pointer-events:none}
+.card.fly{will-change:transform,opacity}
+.confetti{position:fixed;inset:0;overflow:hidden;z-index:85}
+.confetti i{position:absolute;top:-16px;left:var(--x);width:9px;height:14px;border-radius:2px;opacity:0;animation:confetti var(--d) ease-in var(--w) both;will-change:transform}
+@keyframes screenIn{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@keyframes dealIn{from{opacity:0;transform:translateY(-140px) scale(.55) rotate(-12deg)}}
+@keyframes turnPop{0%{transform:scale(.96)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes statusIn{from{opacity:0;transform:translateY(8px) scale(.9)}}
+@keyframes dirFlip{from{transform:rotateY(180deg)}}
+@keyframes dialogIn{from{opacity:0;transform:translateY(24px) scale(.9)}}
+@keyframes trophy{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-14px) scale(1.15)}}
+@keyframes sway{0%,100%{transform:rotate(0)}30%{transform:rotate(-6deg)}70%{transform:rotate(5deg)}}
+@keyframes confetti{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),105vh) rotate(var(--r))}}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.tools{display:flex;justify-content:flex-end;gap:8px}.tools>*{flex:none!important}
+.pill.off{opacity:.6}
+@media (max-width:480px){.pill.round{display:none}.pill .lbl{display:none}.pill.off{opacity:.5;text-decoration:line-through}}

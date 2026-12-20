@@ -1,6 +1,6 @@
 {
   "name": "colorclash",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test shared/rules.test.js server/hub.test.js server/origin.test.js",
+    "test": "node --test shared/rules.test.js server/hub.test.js server/origin.test.js server/bot.test.js server/hub.bots.test.js",
     "postinstall": "node tools/vendor.mjs",
     "e2e": "node tools/e2e.mjs",
     "build:cg": "node tools/build-cg.mjs"
