@@ -2,7 +2,6 @@
 // Transport-agnostic: give it send(playerId, event, payload) and call handle()/connect()/disconnect().
 import * as R from '../shared/rules.js';
 import { Chat, QUICK_MESSAGES } from './chat.js';
-import { chooseMove, BOT_NAMES } from './bot.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const realClock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t) };
@@ -14,9 +13,6 @@ export const DEFAULT_CONFIG = {
   offlineTurnMs: 2_500,       // a disconnected player's turn is auto-played after this
   maxTimeoutsInRow: 3,        // connected-but-idle players are removed after this many timeouts
   publicAutoStartMs: 8_000,
-  botDelayMs: [900, 1700],        // bots 'think' for a human-like moment
-  botCatchChance: 0.6, botCatchDelayMs: [1800, 3200], // leaves humans time to press UNO first
-  botForgetUno: 0.12,
   extraBlocked: [],
   onReport: () => {},
 };
@@ -53,7 +49,6 @@ export class Hub {
     this.cfg = { ...DEFAULT_CONFIG, ...config };
     this.players = new Map(); // id -> { id, name, avatar, roomCode, connected, timeouts, graceTimer }
     this.rooms = new Map();   // code -> room
-    this.botSeq = 0;
   }
 
   // ---------- connection lifecycle ----------
@@ -93,7 +88,7 @@ export class Hub {
         p.name = cleanName(data.name); p.avatar = cleanAvatar(data.avatar);
         if (room) this.#broadcastRoom(room);
         return ok({ name: p.name, avatar: p.avatar });
-      case 'room:create': return this.#createRoom(p, data);
+      case 'room:create': return this.#create(p, data, false);
       case 'room:join': return this.#join(p, String(data.code ?? '').toUpperCase().trim());
       case 'match:find': return this.#findPublic(p);
       case 'room:leave': return room ? (this.#leave(p, 'left'), ok()) : fail('NOT_IN_ROOM');
@@ -105,7 +100,6 @@ export class Hub {
       case 'room:settings': return this.#settings(room, p, data);
       case 'room:start': return this.#hostStart(room, p);
       case 'room:kick': return this.#kick(room, p, data.playerId);
-      case 'room:addBot': return this.#addBot(room, p);
       case 'room:rematch': return this.#rematch(room, p);
       case 'game:play': return this.#act(room, p, () => R.playCard(room.game, p.id, data.cardId, data.color, this.rng));
       case 'game:draw': return this.#act(room, p, () => R.draw(room.game, p.id, this.rng));
@@ -144,42 +138,6 @@ export class Hub {
     return ok({ code: room.code });
   }
 
-  #createRoom(p, data) {
-    if (!data.solo) return this.#create(p, data, false);
-    // Solo: private room, no turn timer (nobody to wait for), bots fill the table and the game starts at once.
-    const r = this.#create(p, { ...data, settings: { turnSeconds: 0, ...data.settings } }, false);
-    if (!r.ok) return r;
-    const room = this.rooms.get(r.code);
-    const n = Number.isInteger(data.bots) ? Math.min(this.cfg.maxPlayers - 1, Math.max(1, data.bots)) : this.cfg.maxPlayers - 1;
-    for (let i = 0; i < n; i++) this.#addBotTo(room);
-    const s = this.#start(room);
-    return s.ok ? r : s;
-  }
-
-  #addBot(room, p) {
-    if (room.hostId !== p.id) return fail('HOST_ONLY');
-    if (room.state !== 'lobby') return fail('NOT_IN_LOBBY');
-    if (room.isPublic) return fail('PUBLIC_ROOM');
-    if (room.members.length >= this.cfg.maxPlayers) return fail('ROOM_FULL');
-    const bot = this.#addBotTo(room);
-    this.#broadcastRoom(room);
-    this.#broadcast(room, 'chat:message', room.chat.history.at(-1));
-    return ok({ playerId: bot.id });
-  }
-
-  #addBotTo(room) {
-    const used = new Set(room.members.map((id) => this.players.get(id)?.name));
-    const pool = BOT_NAMES.filter((n) => !used.has(n));
-    const bot = { id: `bot-${++this.botSeq}`, name: pool[Math.floor(this.rng() * pool.length)] ?? `Bot ${this.botSeq}`, avatar: Math.floor(this.rng() * 12),
-      roomCode: room.code, connected: true, timeouts: 0, graceTimer: null, bot: true };
-    this.players.set(bot.id, bot);
-    room.members.push(bot.id); room.ready.add(bot.id);
-    room.chat.system(`${bot.name} (bot) joined`);
-    return bot;
-  }
-
-  #isBot(id) { return !!this.players.get(id)?.bot; }
-
   #join(p, code) {
     if (p.roomCode) return fail('ALREADY_IN_ROOM');
     const room = this.rooms.get(code);
@@ -211,17 +169,16 @@ export class Hub {
     if (p.graceTimer) { this.clock.clearTimeout(p.graceTimer); p.graceTimer = null; }
     const room = this.rooms.get(p.roomCode);
     p.roomCode = null;
-    if (!p.connected || p.bot) this.players.delete(p.id);
+    if (!p.connected) this.players.delete(p.id);
     if (!room) return;
     const idx = room.members.indexOf(p.id);
     if (idx >= 0) room.members.splice(idx, 1);
     room.ready.delete(p.id);
     this.send(p.id, 'room:left', { reason: why });
 
-    if (!room.members.some((id) => !this.#isBot(id))) { this.#destroy(room); return; } // nobody human left
+    if (room.members.length === 0) { this.#destroy(room); return; }
     if (room.hostId === p.id) {
-      const humans = room.members.filter((id) => !this.#isBot(id));
-      room.hostId = humans.find((id) => this.players.get(id)?.connected) ?? humans[0];
+      room.hostId = room.members.find((id) => this.players.get(id)?.connected) ?? room.members[0];
     }
     room.chat.system(`${p.name} ${why === 'kicked' ? 'was removed' : 'left'}`);
     this.#broadcast(room, 'chat:message', room.chat.history.at(-1));
@@ -239,8 +196,6 @@ export class Hub {
   #destroy(room) {
     this.clock.clearTimeout(room.turnTimer);
     this.clock.clearTimeout(room.autoStartTimer);
-    this.clock.clearTimeout(room.botTimer);
-    for (const [id, pl] of this.players) if (pl.bot && pl.roomCode === room.code) this.players.delete(id);
     this.rooms.delete(room.code);
   }
 
@@ -257,7 +212,7 @@ export class Hub {
     if (room.state !== 'lobby') return fail('NOT_IN_LOBBY');
     if (room.isPublic) return fail('PUBLIC_ROOM');
     room.settings = sanitizeSettings(data, room.settings);
-    room.ready = new Set([...room.ready].filter((id) => id === room.hostId || this.#isBot(id))); // settings changed: humans re-confirm
+    room.ready = new Set([...room.ready].filter((id) => id === room.hostId)); // settings changed: everyone re-confirms
     this.#broadcastRoom(room);
     return ok({ settings: room.settings });
   }
@@ -310,7 +265,7 @@ export class Hub {
     if (room.hostId !== p.id) return fail('HOST_ONLY');
     if (room.state !== 'results') return fail('NOT_IN_RESULTS');
     room.state = 'lobby'; room.game = null; room.deadline = null;
-    room.ready = new Set(room.isPublic ? room.members : [room.hostId, ...room.members.filter((id) => this.#isBot(id))]);
+    room.ready = new Set(room.isPublic ? room.members : [room.hostId]);
     this.#broadcastRoom(room);
     this.#maybeAutoStart(room);
     return ok();
@@ -356,42 +311,16 @@ export class Hub {
     return ok();
   }
 
-  #botAct(room, id) {
-    if (this.rooms.get(room.code) !== room || room.state !== 'playing' || R.currentPlayer(room.game) !== id) return;
-    const bot = this.players.get(id); if (!bot) return;
-    const m = chooseMove(room.game, id, this.rng, { forgetUno: this.cfg.botForgetUno });
-    if (m.action === 'play') {
-      if (m.uno) this.#uno(room, bot);
-      this.#act(room, bot, () => R.playCard(room.game, id, m.cardId, m.color, this.rng));
-    } else if (m.action === 'pass') this.#act(room, bot, () => R.pass(room.game, id));
-    else this.#act(room, bot, () => R.draw(room.game, id, this.rng));
-  }
-
-  // When someone is left on one card without UNO, a bot (not that player) may catch them after a delay.
-  #scheduleBotCatch(room) {
-    const target = room.game.unoVulnerable;
-    if (target === null || target === undefined) return;
-    const bots = room.members.filter((id) => id !== target && this.#isBot(id));
-    if (!bots.length || this.rng() > this.cfg.botCatchChance) return;
-    const catcher = bots[Math.floor(this.rng() * bots.length)];
-    const [lo, hi] = this.cfg.botCatchDelayMs;
-    this.clock.setTimeout(() => {
-      if (this.rooms.get(room.code) !== room || room.state !== 'playing' || room.game.unoVulnerable !== target) return;
-      const c = this.players.get(catcher); if (c) this.#catch(room, c, target);
-    }, lo + this.rng() * (hi - lo));
-  }
-
   #afterMove(room, events, rearm = true) {
     for (const e of events) this.#broadcast(room, 'game:event', e);
-    if (events.some((e) => e.type === 'uno-vulnerable')) this.#scheduleBotCatch(room);
     if (room.game.winner !== null) { this.#finishRound(room); return; }
     if (rearm) this.#armTurn(room);
     this.#pushState(room);
   }
 
   #armTurn(room) {
-    this.clock.clearTimeout(room.turnTimer); this.clock.clearTimeout(room.botTimer);
-    room.turnTimer = null; room.deadline = null; room.botTimer = null;
+    this.clock.clearTimeout(room.turnTimer);
+    room.turnTimer = null; room.deadline = null;
     if (room.state !== 'playing' || room.game.winner !== null) return;
     const id = R.currentPlayer(room.game);
     const online = this.players.get(id)?.connected;
@@ -400,10 +329,6 @@ export class Hub {
     if (ms > 0) {
       room.deadline = this.clock.now() + ms;
       room.turnTimer = this.clock.setTimeout(() => this.#turnExpired(room, id), ms);
-    }
-    if (this.#isBot(id)) {
-      const [lo, hi] = this.cfg.botDelayMs;
-      room.botTimer = this.clock.setTimeout(() => this.#botAct(room, id), lo + this.rng() * (hi - lo));
     }
     this.#pushState(room);
   }
@@ -414,7 +339,7 @@ export class Hub {
     const was = { top: room.game.discard.at(-1), pending: room.game.pending };
     const res = R.autoMove(room.game, id, this.rng);
     if (!res.ok) return;
-    if (p?.connected && !p.bot && ++p.timeouts >= this.cfg.maxTimeoutsInRow) {
+    if (p?.connected && ++p.timeouts >= this.cfg.maxTimeoutsInRow) {
       this.#broadcast(room, 'game:event', { type: 'timeout', playerId: id });
       this.#leave(p, 'kicked');
       return;
@@ -424,7 +349,7 @@ export class Hub {
   }
 
   #finishRound(room) {
-    this.clock.clearTimeout(room.turnTimer); this.clock.clearTimeout(room.botTimer); room.turnTimer = null; room.botTimer = null; room.deadline = null;
+    this.clock.clearTimeout(room.turnTimer); room.turnTimer = null; room.deadline = null;
     const g = room.game;
     room.state = 'results';
     room.wins[g.winner] = (room.wins[g.winner] ?? 0) + 1;
@@ -466,7 +391,7 @@ export class Hub {
       maxPlayers: this.cfg.maxPlayers, round: room.round, autoStartAt: room.autoStartAt, serverNow: this.clock.now(),
       players: room.members.map((id) => {
         const p = this.players.get(id);
-        return { id, name: p?.name, avatar: p?.avatar, connected: !!p?.connected, bot: !!p?.bot, ready: id === room.hostId || room.ready.has(id), host: id === room.hostId, wins: room.wins[id] ?? 0 };
+        return { id, name: p?.name, avatar: p?.avatar, connected: !!p?.connected, ready: id === room.hostId || room.ready.has(id), host: id === room.hostId, wins: room.wins[id] ?? 0 };
       }),
       quickMessages: QUICK_MESSAGES,
     };

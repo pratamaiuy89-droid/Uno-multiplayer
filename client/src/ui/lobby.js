@@ -1,5 +1,4 @@
 import { h, avatarEl } from '../util.js';
-import { getPrefs } from '../prefs.js';
 
 const OPTS = [
   ['stacking', 'Stack +2 / +4 penalties'],
@@ -10,7 +9,7 @@ const OPTS = [
 
 export function startBlocker(S) {
   const r = S.room;
-  if (r.players.length < 2) return 'Add a bot or invite a friend to start';
+  if (r.players.length < 2) return 'Need at least 2 players';
   if (r.players.some((p) => !p.connected)) return 'Waiting for a player to reconnect';
   if (r.players.some((p) => !p.ready)) return 'Waiting for everyone to be ready';
   return null;
@@ -22,9 +21,8 @@ export function buildLobby(S, A) {
   const players = h('div', { class: 'plist' }, r.players.map((p) => h('div', { class: 'pl' },
     avatarEl(p.avatar), h('span', { class: 'nm' }, p.name, p.id === S.me ? ' (you)' : ''),
     p.host && h('span', { class: 'tag host' }, '👑 Host'),
-    p.bot && h('span', { class: 'tag bot' }, '🤖 Bot'),
-    !p.connected ? h('span', { class: 'tag off' }, 'offline') : (!r.isPublic && !p.bot && h('span', { class: `tag ${p.ready ? 'ok' : ''}` }, p.ready ? 'Ready' : 'Not ready')),
-    amHost && p.id !== S.me && h('button', { class: 'btn small', type: 'button', 'aria-label': p.bot ? `Remove bot ${p.name}` : `Remove ${p.name}`, onclick: () => A.kick(p.id) }, '✕'))));
+    !p.connected ? h('span', { class: 'tag off' }, 'offline') : (!r.isPublic && h('span', { class: `tag ${p.ready ? 'ok' : ''}` }, p.ready ? 'Ready' : 'Not ready')),
+    amHost && p.id !== S.me && h('button', { class: 'btn small', type: 'button', 'aria-label': `Remove ${p.name}`, onclick: () => A.kick(p.id) }, '✕'))));
   for (let i = r.players.length; i < r.maxPlayers; i++) players.append(h('div', { class: 'pl', style: { opacity: '.45' } }, h('span', { class: 'avatar', style: { '--h': '0', '--s': '44px', background: '#fff2' } }, '…'), h('span', { class: 'nm' }, 'Waiting for player…')));
 
   const s = r.settings;
@@ -45,9 +43,6 @@ export function buildLobby(S, A) {
     h('p', { class: 'hint' }, 'Share the code to bring a friend in before it starts.'));
 
   return h('main', { class: 'lobby' },
-    h('div', { class: 'tools' },
-      h('button', { class: `pill${getPrefs().music ? '' : ' off'}`, type: 'button', 'aria-label': 'Toggle music', 'aria-pressed': String(!!getPrefs().music), title: 'Music (M)', onclick: () => A.toggleMusic() }, '🎵', h('span', { class: 'lbl' }, getPrefs().music ? ' On' : ' Off')),
-      h('button', { class: 'pill', type: 'button', 'aria-label': 'Settings', onclick: () => A.openSettings() }, '⚙️')),
     h('div', { class: 'codebox' }, h('div', { class: 'lbl' }, r.isPublic ? 'Public match · room code' : 'Room code – share it with friends'),
       h('div', { class: 'code', 'aria-label': `Room code ${r.code.split('').join(' ')}` }, r.code),
       h('div', { class: 'row', style: { marginTop: '10px' } },
@@ -55,9 +50,6 @@ export function buildLobby(S, A) {
         h('button', { class: 'btn', type: 'button', onclick: () => A.copyLink() }, '🔗 Copy Invite Link'),
         navigator.share && h('button', { class: 'btn', type: 'button', onclick: () => A.share() }, '📤 Share'))),
     players,
-    !r.isPublic && amHost && h('div', { class: 'panel' }, h('h3', {}, '🤖 Bots'),
-      h('p', { class: 'hint', style: { textAlign: 'left' } }, 'Play without friends, or fill empty seats (up to 4 players).'),
-      h('button', { class: 'btn', type: 'button', disabled: r.players.length >= r.maxPlayers, onclick: () => A.addBot() }, `➕ Add bot (${r.players.length}/${r.maxPlayers})`)),
     r.isPublic ? publicBox : settingsPanel,
     !r.isPublic && (amHost
       ? h('div', { class: 'panel' },

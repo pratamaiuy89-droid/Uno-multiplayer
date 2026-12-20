@@ -2,8 +2,7 @@ import { h, toast, modal, copyText } from './util.js';
 import * as audio from './audio.js';
 import * as net from './net.js';
 import * as cg from './cg.js';
-import * as music from './music.js';
-import { fly, celebrate } from './anim.js';
+import { fly } from './anim.js';
 import { getPrefs, setPrefs } from './prefs.js';
 import { COLOR_NAMES } from './cards.js';
 import { buildMenu } from './ui/menu.js';
@@ -19,32 +18,21 @@ const ERR = {
   ROOM_NOT_FOUND: 'Room not found – check the code.', ROOM_FULL: 'That room is full.', GAME_IN_PROGRESS: 'That game has already started.',
   ALREADY_IN_ROOM: 'You are already in a room.', OFFLINE: 'Not connected to the server.', TIMEOUT: 'The server did not answer. Try again.',
   NOT_YOUR_TURN: 'It is not your turn.', ILLEGAL_CARD: 'You cannot play that card.', HOST_ONLY: 'Only the host can do that.',
-  NEED_MORE_PLAYERS: 'Add a bot or invite a friend first.', PUBLIC_ROOM: 'Bots are only for private rooms.', NOT_ALL_READY: 'Not everyone is ready yet.', FLOOD: 'Too many actions – slow down.',
+  NEED_MORE_PLAYERS: 'Need at least 2 players.', NOT_ALL_READY: 'Not everyone is ready yet.', FLOOD: 'Too many actions – slow down.',
 };
 const errText = (e) => ERR[e] || 'Something went wrong. Please try again.';
 
 // ---------------------------------------------------------------- rendering
 const keyFor = () => (!S.room ? 'menu' : S.room.state === 'lobby' || !S.game ? 'lobby' : 'table');
 function render() {
-  const k = keyFor(); const changed = k !== screenKey;
-  let el = null;
-  if (k === 'menu') { if (changed) el = buildMenu(S, A); }
-  else el = k === 'lobby' ? buildLobby(S, A) : buildTable(S, A);
-  if (el) { if (changed) el.classList.add('screen-enter'); app.replaceChildren(el); } // fade/slide only when the screen actually changes
-  music.setActive(!!S.room); // music plays while in a room (lobby, match, results)
-  if (S.justDealt) { S.justDealt = false; requestAnimationFrame(dealFlights); }
+  const k = keyFor();
+  if (k === 'menu') { if (screenKey !== 'menu') app.replaceChildren(buildMenu(S, A)); }
+  else if (k === 'lobby') app.replaceChildren(buildLobby(S, A));
+  else app.replaceChildren(buildTable(S, A));
   if (k === 'table' && S.room.state === 'playing') cg.gameplayStart(); else cg.gameplayStop();
   screenKey = k;
   chat?.sync();
 }
-// Dealing: card backs fly from the draw pile to every seat and to your hand (max 5 per player, purely visual).
-function dealFlights() {
-  const pile = document.querySelector('.drawpile'); if (!pile || !S.game) return;
-  const targets = [...document.querySelectorAll('[data-seat]'), document.querySelector('.hand')].filter(Boolean);
-  const n = Math.min(5, S.game.myHand.length); let k = 0;
-  for (let i = 0; i < n; i++) for (const t of targets) fly({ from: pile, to: t, delay: k++ * 40, dur: 320 });
-}
-const setExternal = (b) => { audio.setExternalMute(b); music.setExternalMute(b); };
 const info = (id) => S.room?.players.find((p) => p.id === id);
 const nameOf = (id) => info(id)?.name ?? 'Someone';
 
@@ -66,11 +54,9 @@ const A = {
     if (code.length !== 5) { toast('Room codes have 5 characters.'); return { ok: false }; }
     await A.ensureProfile(); return A.run('room:join', { code });
   },
-  async solo() { await A.ensureProfile(); return A.run('room:create', { solo: true, name: getPrefs().name, avatar: getPrefs().avatar }); },
-  addBot: () => A.run('room:addBot'),
   async findMatch() { await A.ensureProfile(); return A.run('match:find'); },
   async leave(withAd = false) {
-    if (withAd) await cg.midgameAd({ onStart: () => setExternal(true), onEnd: () => setExternal(cg.settings().muteAudio) });
+    if (withAd) await cg.midgameAd({ onStart: () => audio.setExternalMute(true), onEnd: () => audio.setExternalMute(cg.settings().muteAudio) });
     return A.run('room:leave');
   },
   confirmLeave() { modal('Leave this game?', h('p', {}, 'You will lose your seat in this round.'), [{ label: 'Stay' }, { label: 'Leave', cls: 'danger', onClick: () => A.leave() }]); },
@@ -79,7 +65,7 @@ const A = {
   start: () => A.run('room:start'),
   kick: (playerId) => A.run('room:kick', { playerId }),
   async rematch() {
-    await cg.midgameAd({ onStart: () => setExternal(true), onEnd: () => setExternal(cg.settings().muteAudio) });
+    await cg.midgameAd({ onStart: () => audio.setExternalMute(true), onEnd: () => audio.setExternalMute(cg.settings().muteAudio) });
     return A.run('room:rematch');
   },
   tryPlay(card, ok) {
@@ -113,8 +99,6 @@ const A = {
   async copyCode() { toast((await copyText(S.room.code)) ? 'Room code copied!' : `Room code: ${S.room.code}`); },
   async copyLink() { const u = A.inviteUrl(); toast((await copyText(u)) ? 'Invite link copied!' : u, 4000); },
   async share() { try { await navigator.share({ title: 'ColorClash', text: `Join my ColorClash game! Code: ${S.room.code}`, url: A.inviteUrl() }); } catch { /* cancelled */ } },
-  setMusic(on) { setPrefs({ music: on }); music.setEnabled(on); if (S.room) render(); },
-  toggleMusic() { A.setMusic(!getPrefs().music); },
   toggleSound() { const on = !getPrefs().sound; setPrefs({ sound: on }); audio.setMuted(!on); render(); },
   openHowTo() {
     modal('How to play', h('div', {},
@@ -124,18 +108,12 @@ const A = {
         h('li', {}, '+2 and +4 make the next player draw – unless they stack another +2/+4 on top! Penalties add up (+2, +2, +4 = 8 cards).'),
         h('li', {}, 'No playable card? Draw one. If it fits you may play it, or pass.'),
         h('li', {}, 'With one card left press UNO! before someone catches you (+2 cards penalty).'),
-        h('li', {}, 'First to empty their hand wins the round.'),
-        h('li', {}, 'No friends online? Choose Play Solo, or add bots in a private room lobby to fill up to 4 seats.')),
-      h('p', { class: 'hint' }, 'Keyboard: ← → select a card, Enter play, D draw, P pass, U UNO, C chat, M music, R/B/G/Y pick a color.')));
+        h('li', {}, 'First to empty their hand wins the round.')),
+      h('p', { class: 'hint' }, 'Keyboard: ← → select a card, Enter play, D draw, P pass, U UNO, C chat, R/B/G/Y pick a color.')));
   },
   openSettings() {
     const p = getPrefs();
-    const pct = h('span', { class: 'hint' }, `${Math.round(p.musicVolume * 100)}%`);
     modal('Settings', h('div', { class: 'panel' },
-      h('label', { class: 'opt' }, h('span', {}, '🎵 Background music'), h('input', { class: 'switch', type: 'checkbox', checked: p.music, onchange: (e) => A.setMusic(e.target.checked) })),
-      h('label', { class: 'opt' }, h('span', {}, 'Music volume'), pct),
-      h('input', { type: 'range', min: 0, max: 100, value: Math.round(p.musicVolume * 100), 'aria-label': 'Music volume',
-        oninput: (e) => { const v = +e.target.value / 100; setPrefs({ musicVolume: v }); music.setVolume(v); pct.textContent = `${e.target.value}%`; } }),
       h('label', { class: 'opt' }, h('span', {}, 'Sound effects'), h('input', { class: 'switch', type: 'checkbox', checked: p.sound, onchange: (e) => { setPrefs({ sound: e.target.checked }); audio.setMuted(!e.target.checked); } })),
       h('label', { class: 'opt' }, h('span', {}, 'Reduce motion'), h('input', { class: 'switch', type: 'checkbox', checked: p.reduceMotion, onchange: (e) => setPrefs({ reduceMotion: e.target.checked }) }))));
   },
@@ -175,7 +153,7 @@ function onGameEvent(e) {
     case 'reverse': toast('Direction reversed'); break;
     case 'timeout': toast(`${nameOf(e.playerId)} ran out of time`); break;
     case 'left': toast(`${nameOf(e.playerId)} left the game`); break;
-    case 'start': S.dealRound = `${S.room?.code}:${S.room?.round}`; toast('Game on!'); break;
+    case 'start': toast('Game on!'); break;
     default: break;
   }
 }
@@ -199,7 +177,7 @@ function wire() {
     render();
   });
   net.on('game:event', onGameEvent);
-  net.on('game:over', (o) => { S.over = o; S.overAt = Date.now(); audio.play(o.winner === S.me ? 'win' : 'turn'); if (o.winner === S.me) celebrate(); render(); });
+  net.on('game:over', (o) => { S.over = o; audio.play(o.winner === S.me ? 'win' : 'turn'); render(); });
   net.on('chat:history', (list) => chat.setHistory(list));
   net.on('chat:message', (m) => { if (!S.chatDisabled) chat.add(m); });
   net.on('chat:muted', () => toast('You were muted after several reports.'));
@@ -231,7 +209,6 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target; if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
   const k = e.key.toLowerCase();
-  if (k === 'm') { e.preventDefault(); A.toggleMusic(); return; }
   if (k === 'c' && S.room && !S.chatDisabled) { e.preventDefault(); chat.setOpen(!S.chatOpen); return; }
   if (document.querySelector('.overlay') || keyFor() !== 'table' || !S.game) return;
   const g = S.game; const myTurn = g.turn === S.me && g.winner === null;
@@ -251,9 +228,8 @@ function boot() {
   const p = getPrefs();
   if (!p.name?.trim()) setPrefs({ name: `Guest${Math.floor(Math.random() * 9000 + 1000)}` });
   audio.setMuted(!getPrefs().sound);
-  music.init({ enabled: getPrefs().music, volume: getPrefs().musicVolume });
   chat = createChat(S, A);
-  cg.onSettings((s) => { S.chatDisabled = s.disableChat; setExternal(s.muteAudio); chat.sync(); });
+  cg.onSettings((s) => { S.chatDisabled = s.disableChat; audio.setExternalMute(s.muteAudio); chat.sync(); });
   cg.init().then((ok) => { if (ok) { cg.onJoinRequest(async (code) => { if (S.room) await A.leave(); A.join(code); }); handleInvite(); } });
   try {
     net.connect({ name: getPrefs().name, avatar: getPrefs().avatar }, { onStatus: setConn });
@@ -266,4 +242,4 @@ function boot() {
   requestAnimationFrame(() => cg.loadingStop());
 }
 boot();
-window.__cc = { S, A, render, music }; // handy for debugging and automated tests
+window.__cc = { S, A, render }; // handy for debugging and automated tests

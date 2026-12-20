@@ -1,6 +1,6 @@
 // Local settings (guest profile, sound, motion). Stored in localStorage; failures are non-fatal.
 const KEY = 'colorclash.prefs.v1';
-const defaults = { name: '', avatar: Math.floor(Math.random() * 12), sound: true, reduceMotion: false, music: true, musicVolume: 0.5 };
+const defaults = { name: '', avatar: Math.floor(Math.random() * 12), sound: true, reduceMotion: false };
 let prefs = { ...defaults };
 try { prefs = { ...defaults, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode etc. */ }
 export const getPrefs = () => prefs;

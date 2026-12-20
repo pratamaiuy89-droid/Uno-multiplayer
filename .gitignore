@@ -1,3 +1,7 @@
 node_modules
 dist
 client/vendor/socket.io.min.js
+.env
+.data/
+node_modules/
+.noconfig/

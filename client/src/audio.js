@@ -25,7 +25,6 @@ const SFX = {
   turn: (c) => { tone(c, 740, 0, 0.12, { type: 'sine', vol: 0.1 }); },
   error: (c) => { tone(c, 160, 0, 0.14, { type: 'square', vol: 0.08 }); },
 };
-export const audioCtx = ac; // shared with music.js
 export const play = (name) => { if (muted || external) return; const c = ac(); if (c) SFX[name]?.(c); };
 export const setMuted = (b) => { muted = !!b; };
 export const isMuted = () => muted;

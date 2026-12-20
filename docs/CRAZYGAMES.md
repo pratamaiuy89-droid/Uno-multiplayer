@@ -22,10 +22,8 @@ Gameplay / quality
 - [ ] Invite link copied inside CrazyGames opens the game and joins the right room
 - [ ] Refresh mid-game returns to the same seat; a player who leaves does not freeze the others
 - [ ] Chat works; `disableChat` hides it; reports reach your server logs
-- [ ] Sound off toggle works; platform mute (`muteAudio`) silences sound effects AND the background music, including during ads
-- [ ] Music ON/OFF + volume (Settings or `M`) work and are remembered; music is original/procedural (no licensed material)
+- [ ] Sound off toggle works; platform mute (`muteAudio`) silences everything, including during ads
 - [ ] No console errors; works in latest Chrome, Firefox, Safari, Edge and on iOS/Android browsers
-- [ ] Solo vs Bots and lobby bots work; bots are labelled and *Play Online* never adds bots
 - [ ] Keyboard-only play works (Tab/arrows/Enter, D, P, U)
 - [ ] Loads fast, no fake loading screen, no external payments, no ads outside the SDK
 Legal / content
@@ -33,7 +31,6 @@ Legal / content
 - [ ] Privacy: the game stores a nickname/avatar locally and sends chat to your server; state this if the portal asks
 - [ ] Profanity list extended for the languages you support; someone monitors reports
 Developer portal
-- [ ] Describe in the game page that bots are optional AI opponents (solo/fill-in); check the portal's current rules on bots in multiplayer games
 - [ ] Mark the game as multiplayer and enter the lobby size (2–4); describe how friends join
 - [ ] Enable/declare chat if the portal asks; confirm any portal-side requirements for multiplayer, chat moderation and ads (these change)
 - [ ] Backend is up, HTTPS, single instance, `ALLOWED_ORIGINS` contains the real CrazyGames iframe origin

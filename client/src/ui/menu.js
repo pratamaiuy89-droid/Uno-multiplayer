@@ -15,7 +15,6 @@ export function buildMenu(S, A) {
     h('p', { class: 'tagline' }, 'Match colors. Stack penalties. Beat your friends.'),
     h('div', { class: 'profile' }, avBox, nameIn),
     h('button', { class: 'btn primary big', type: 'button', onclick: () => A.findMatch() }, '🌐 Play Online'),
-    h('button', { class: 'btn big', type: 'button', onclick: () => A.solo() }, '🤖 Play Solo vs Bots'),
     h('button', { class: 'btn green big', type: 'button', onclick: () => A.createRoom() }, '🔒 Create Private Room'),
     h('div', { class: 'join-row' }, codeIn, h('button', { class: 'btn', type: 'button', onclick: join }, 'Join Room')),
     h('div', { class: 'menu-foot' },
