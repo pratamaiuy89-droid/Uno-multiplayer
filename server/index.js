@@ -37,7 +37,7 @@ const hub = new Hub({
 });
 
 const EVENTS = new Set(['profile:set', 'room:create', 'room:join', 'match:find', 'room:leave', 'room:ready', 'room:settings',
-  'room:start', 'room:kick', 'room:rematch', 'game:play', 'game:draw', 'game:pass', 'game:uno', 'game:catch',
+  'room:start', 'room:kick', 'room:addBot', 'room:rematch', 'game:play', 'game:draw', 'game:pass', 'game:uno', 'game:catch',
   'chat:send', 'chat:quick', 'chat:report']);
 
 io.on('connection', (socket) => {
